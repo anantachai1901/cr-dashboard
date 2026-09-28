@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:;">
+<meta http-equiv="Access-Control-Allow-Origin" content="*">
+<title>CR Tracker — TRUE &amp; DTAC</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; color: #222; }
+
+  header {
+    background: linear-gradient(135deg, #1a3a6b, #2563eb);
+    color: white; padding: 16px 28px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+  header h1 { font-size: 1.35rem; font-weight: 700; }
+  .last-updated { font-size: 0.78rem; opacity: 0.85; }
+  .refresh-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,0.15); border-radius: 20px;
+    padding: 4px 12px; font-size: 0.78rem;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .dot.loading { background: #fbbf24; }
+  .dot.error   { background: #f87171; animation: none; }
+
+  .config-bar {
+    background: #1e3a5f; color: #cbd5e1;
+    padding: 8px 28px; font-size: 0.8rem;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .config-bar input[type=text] {
+    background: #0f2744; border: 1px solid #3b5a8a; color: #e2e8f0;
+    border-radius: 5px; padding: 4px 10px; font-size: 0.78rem; flex: 1; min-width: 300px;
+  }
+  .config-bar input[type=text]:focus { outline: none; border-color: #60a5fa; }
+  .config-bar select {
+    background: #0f2744; border: 1px solid #3b5a8a; color: #e2e8f0;
+    border-radius: 5px; padding: 4px 8px; font-size: 0.78rem;
+  }
+  .btn-sm { padding: 4px 12px; border: none; border-radius: 5px; cursor: pointer; font-size: 0.78rem; font-weight: 600; }
+  .btn-apply   { background: #2563eb; color: white; }
+  .btn-refresh { background: #059669; color: white; }
+  .countdown   { font-size: 0.75rem; color: #94a3b8; }
+
+  .stats-bar {
+    display: flex; gap: 10px; padding: 10px 24px;
+    background: #fff; border-bottom: 1px solid #dde3ec; flex-wrap: wrap;
+  }
+  .stat-card {
+    background: #f8faff; border: 1px solid #d0daf0;
+    border-radius: 8px; padding: 6px 14px; text-align: center; min-width: 95px; cursor: pointer;
+  }
+  .stat-card:hover { border-color: #2563eb; background: #eff6ff; }
+  .stat-card .num { font-size: 1.3rem; font-weight: 700; color: #1a3a6b; }
+  .stat-card .lbl { font-size: 0.68rem; color: #666; text-transform: uppercase; letter-spacing: .4px; }
+  .stat-card.green .num { color: #16a34a; }
+  .stat-card.red   .num { color: #dc2626; }
+  .stat-card.orange .num { color: #d97706; }
+  .stat-card.active-filter { border-color: #2563eb; background: #dbeafe; }
+
+  /* ── Toolbar ── */
+  .toolbar {
+    display: flex; gap: 8px; padding: 10px 24px;
+    background: #fff; border-bottom: 1px solid #dde3ec;
+    flex-wrap: wrap; align-items: flex-start;
+  }
+  .toolbar label { font-size: 0.78rem; color: #555; margin-top: 6px; }
+  .toolbar input[type=text] {
+    padding: 6px 10px; border: 1px solid #c8d3e8;
+    border-radius: 6px; font-size: 0.84rem; outline: none; background: #f8faff; width: 200px;
+  }
+  .toolbar input[type=text]:focus { border-color: #2563eb; }
+  .toolbar input[type=date] {
+    padding: 5px 8px; border: 1px solid #c8d3e8;
+    border-radius: 6px; font-size: 0.84rem; outline: none; background: #f8faff;
+  }
+  .toolbar input[type=date]:focus { border-color: #2563eb; }
+  .btn {
+    padding: 6px 13px; border: none; border-radius: 6px;
+    cursor: pointer; font-size: 0.82rem; font-weight: 600; margin-top: 1px;
+  }
+  .btn-primary   { background: #2563eb; color: white; }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-secondary { background: #e5e7eb; color: #374151; }
+  .btn-secondary:hover { background: #d1d5db; }
+  .btn-warning   { background: #f59e0b; color: white; }
+  .btn-warning:hover { background: #d97706; }
+
+  /* ── Multi-select dropdown ── */
+  .ms-wrap { position: relative; display: inline-block; }
+  .ms-btn {
+    padding: 6px 28px 6px 10px; border: 1px solid #c8d3e8;
+    border-radius: 6px; font-size: 0.84rem; background: #f8faff;
+    cursor: pointer; min-width: 130px; text-align: left; position: relative;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px;
+  }
+  .ms-btn::after {
+    content: '▾'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    color: #888; font-size: 0.75rem;
+  }
+  .ms-btn.has-selection { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; font-weight: 600; }
+  .ms-dropdown {
+    display: none; position: absolute; top: 100%; left: 0; z-index: 999;
+    background: white; border: 1px solid #c8d3e8; border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.12); min-width: 200px; max-height: 280px;
+    overflow-y: auto; padding: 6px 0;
+  }
+  .ms-dropdown.open { display: block; }
+  .ms-search {
+    width: calc(100% - 16px); margin: 4px 8px 6px; padding: 5px 8px;
+    border: 1px solid #dde3ec; border-radius: 5px; font-size: 0.8rem; outline: none;
+  }
+  .ms-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 12px; cursor: pointer; font-size: 0.82rem;
+  }
+  .ms-item:hover { background: #f0f6ff; }
+  .ms-item input[type=checkbox] { cursor: pointer; accent-color: #2563eb; }
+  .ms-item .ms-count { margin-left: auto; font-size: 0.72rem; color: #94a3b8; }
+  .ms-footer {
+    border-top: 1px solid #eee; padding: 5px 10px;
+    display: flex; gap: 6px; justify-content: flex-end;
+  }
+  .ms-footer button {
+    padding: 3px 10px; border: none; border-radius: 4px;
+    font-size: 0.75rem; cursor: pointer;
+  }
+  .ms-footer .ms-clear { background: #fee2e2; color: #b91c1c; }
+  .ms-footer .ms-all   { background: #dbeafe; color: #1d4ed8; }
+
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; padding: 0 24px 24px; }
+  table {
+    width: 100%; border-collapse: collapse; background: white;
+    border-radius: 10px; overflow: hidden;
+    box-shadow: 0 1px 6px rgba(0,0,0,.08); margin-top: 12px;
+  }
+  thead tr { background: #1a3a6b; color: white; }
+  thead th {
+    padding: 10px 14px; text-align: left; font-size: 0.81rem;
+    font-weight: 600; cursor: pointer; user-select: none;
+  }
+  thead th:hover { background: #2563eb; }
+  tbody tr { border-bottom: 1px solid #eef0f5; transition: background .1s; }
+  tbody tr:hover { background: #f0f6ff; }
+  tbody td { padding: 8px 14px; font-size: 0.83rem; }
+
+  .badge {
+    display: inline-block; padding: 2px 10px; border-radius: 12px;
+    font-size: 0.73rem; font-weight: 600;
+  }
+  .badge-impl   { background: #dcfce7; color: #15803d; }
+  .badge-reject { background: #fee2e2; color: #b91c1c; }
+  .badge-error  { background: #fef3c7; color: #92400e; }
+  .badge-ignore { background: #f3f4f6; color: #6b7280; }
+  .badge-other  { background: #ede9fe; color: #6d28d9; }
+  .badge-empty  { background: #fef9c3; color: #a16207; }
+
+  .pagination {
+    display: flex; align-items: center; gap: 7px;
+    padding: 10px 24px; background: #fff;
+    border-top: 1px solid #dde3ec; flex-wrap: wrap;
+  }
+  .pagination button {
+    padding: 4px 11px; border: 1px solid #c8d3e8;
+    border-radius: 5px; background: #f8faff; cursor: pointer; font-size: 0.8rem;
+  }
+  .pagination button:hover { background: #dbeafe; }
+  .pagination button.active { background: #2563eb; color: white; border-color: #2563eb; }
+  .pagination span { font-size: 0.8rem; color: #555; }
+
+  .loading-overlay { text-align: center; padding: 50px; color: #888; }
+  .spinner {
+    display: inline-block; width: 28px; height: 28px;
+    border: 3px solid #dbeafe; border-top-color: #2563eb;
+    border-radius: 50%; animation: spin .7s linear infinite; margin-bottom: 10px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .btn-sm-date { background: #f1f5f9; color: #374151; border: 1px solid #c8d3e8; border-radius: 6px; padding: 5px 10px; font-size: 0.8rem; cursor: pointer; }
+  .btn-sm-date:hover { background: #dbeafe; border-color: #2563eb; }
+  .no-data   { text-align: center; padding: 40px; color: #888; }
+  .error-msg { text-align: center; padding: 30px; color: #dc2626; font-size: 0.88rem; line-height: 1.8; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>📋 CR Tracker — TRUE &amp; DTAC MergeCo</h1>
+    <div style="font-size:0.78rem;opacity:.8">Sheet: CR Tracking TRUE&amp;DTAC &nbsp;|&nbsp; Live from Google Sheets</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+    <div class="refresh-badge">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">Connecting…</span>
+    </div>
+    <div class="last-updated" id="lastUpdated"></div>
+  </div>
+</header>
+
+<div class="config-bar">
+  <span>🔗</span>
+  <input type="text" id="sheetUrl"
+    value="https://docs.google.com/spreadsheets/d/e/2PACX-1vRGSzmzXK9-fYAs64e9arQq8cP14LG3yEa11fIGKwSFKkkhr5uNLsfpWmuM25gfmGWfKG19YELnd2Ra/pub?gid=2144492591&single=true&output=csv"
+    placeholder="Paste Google Sheet URL…">
+  <span>Auto-refresh:</span>
+  <select id="refreshInterval">
+    <option value="0">Off</option>
+    <option value="60" selected>Every 1 min</option>
+    <option value="300">Every 5 min</option>
+    <option value="600">Every 10 min</option>
+    <option value="1800">Every 30 min</option>
+  </select>
+  <button class="btn-sm btn-apply" onclick="applySheetUrl()">▶ Load</button>
+  <button class="btn-sm btn-refresh" onclick="fetchData()">↺ Refresh Now</button>
+  <span class="countdown" id="countdown"></span>
+</div>
+
+<div class="stats-bar">
+  <div class="stat-card"        onclick="clearStatFilter()"         id="sc_total">  <div class="num" id="statTotal">—</div><div class="lbl">Total CRs</div></div>
+  <div class="stat-card green"  onclick="statFilter('Implemented')" id="sc_impl">   <div class="num" id="statImpl">—</div><div class="lbl">Implemented</div></div>
+  <div class="stat-card red"    onclick="statFilter('Reject')"      id="sc_reject"> <div class="num" id="statReject">—</div><div class="lbl">Rejected</div></div>
+  <div class="stat-card orange" onclick="statFilter('Error')"       id="sc_error">  <div class="num" id="statError">—</div><div class="lbl">Error</div></div>
+  <div class="stat-card"        onclick="statFilter('__blank__')"   id="sc_blank">  <div class="num" id="statBlank">—</div><div class="lbl">Blank Status</div></div>
+  <div class="stat-card"        style="cursor:default"              id="sc_show">   <div class="num" id="statFiltered">—</div><div class="lbl">Showing</div></div>
+</div>
+
+<div class="toolbar">
+  <label>🔍</label>
+  <input type="text" id="search" placeholder="Search CR No. or Engineer…" oninput="applyFilters()">
+
+  <label>Status:</label>
+  <div class="ms-wrap" id="statusWrap">
+    <button class="ms-btn" id="statusBtn" onclick="toggleDropdown('statusDrop')">All</button>
+    <div class="ms-dropdown" id="statusDrop">
+      <input class="ms-search" placeholder="Search…" oninput="filterDropdown('statusDrop',this.value)">
+      <div id="statusItems"></div>
+      <div class="ms-footer">
+        <button class="ms-all"   onclick="selectAll('status')">All</button>
+        <button class="ms-clear" onclick="clearSel('status')">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <label>Engineer:</label>
+  <div class="ms-wrap" id="engineerWrap">
+    <button class="ms-btn" id="engineerBtn" onclick="toggleDropdown('engineerDrop')">All</button>
+    <div class="ms-dropdown" id="engineerDrop">
+      <input class="ms-search" placeholder="Search…" oninput="filterDropdown('engineerDrop',this.value)">
+      <div id="engineerItems"></div>
+      <div class="ms-footer">
+        <button class="ms-all"   onclick="selectAll('engineer')">All</button>
+        <button class="ms-clear" onclick="clearSel('engineer')">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <label>From:</label>
+  <input type="date" id="dateFrom" onchange="applyFilters()" placeholder="Select date">
+  <label>To:</label>
+  <input type="date" id="dateTo" onchange="applyFilters()" placeholder="Select date">
+  <button class="btn btn-sm-date" onclick="setToday()" title="Set both dates to today">📅 Today</button>
+
+  <button class="btn btn-secondary" onclick="resetFilters()">↺ Reset</button>
+  <button class="btn btn-warning"   onclick="filterEngineerBlankStatus()">⚠️ Engineer + Blank</button>
+  <button class="btn btn-primary"   onclick="exportCSV()">⬇ Export CSV</button>
+</div>
+
+<div class="table-wrap">
+  <div class="loading-overlay" id="loadingDiv">
+    <div class="spinner"></div><br>Loading data from Google Sheets…
+  </div>
+  <table id="crTable" style="display:none">
+    <thead><tr>
+      <th onclick="sortBy('cr_no')">CR No. <span id="sort_cr_no">⇅</span></th>
+      <th onclick="sortBy('cr_name')">CR Name <span id="sort_cr_name">⇅</span></th>
+      <th onclick="sortBy('mail_date')">Mail Received Date <span id="sort_mail_date">⇅</span></th>
+      <th onclick="sortBy('feedback_date')">Feedback Date <span id="sort_feedback_date">⇅</span></th>
+      <th onclick="sortBy('status')">CR Status <span id="sort_status">⇅</span></th>
+      <th onclick="sortBy('engineer')">Respective RNC Engineer <span id="sort_engineer">⇅</span></th>
+    </tr></thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+  <div class="no-data"  id="noData"   style="display:none">No records match the current filters.</div>
+  <div class="error-msg" id="errorDiv" style="display:none"></div>
+</div>
+<div class="pagination" id="paginationBar"></div>
+
+<script>
+// ── CONFIG ────────────────────────────────────────────────────────────────────
+const COL = { cr_no:0, cr_name:2, mail_date:9, feedback_date:11, status:13, engineer:14 };
+const HEADER_ROW = 1; // row 0 = header, row 1 = Example row → skip both, data from row 2
+const DEFAULT_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRGSzmzXK9-fYAs64e9arQq8cP14LG3yEa11fIGKwSFKkkhr5uNLsfpWmuM25gfmGWfKG19YELnd2Ra/pub?gid=2144492591&single=true&output=csv';
+const PAGE_SIZE = 50;
+
+let allData=[], filtered=[], sortCol='mail_date', sortDir=1, page=1;
+let countdownTimer=null, countdownSec=0, currentUrl='';
+// Multi-select state
+const sel = { status: new Set(), engineer: new Set() };
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function todayBKK() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+}
+
+function toFetchUrl(raw) {
+  raw = raw.trim();
+  // Always use the URL as-is if it's already a /pub?...output=csv link
+  if (raw.includes('output=csv')) return raw;
+  // Standard edit URL → export
+  const m = raw.match(/\/spreadsheets\/d\/([^/?#]+)/);
+  const gid = (raw.match(/[?&#]gid=(\d+)/) || [])[1] || '0';
+  if (m) return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gid}`;
+  return raw;
+}
+
+// ── Fetch ─────────────────────────────────────────────────────────────────────
+async function fetchData() {
+  if (!currentUrl) return;
+  setStatus('loading','Fetching…');
+  document.getElementById('loadingDiv').style.display = '';
+  document.getElementById('crTable').style.display    = 'none';
+  document.getElementById('errorDiv').style.display   = 'none';
+
+  // Build proxy list — include GAS relay if saved
+  const gasRelay = localStorage.getItem('cr_gas_relay');
+  const proxies = [
+    // Direct fetch with no-cors mode first — works if browser allows it
+    u => u,
+    // Same URL with cache-busting timestamp
+    u => `${u}&_t=${Date.now()}`,
+    ...(gasRelay ? [u => `${gasRelay}?url=${encodeURIComponent(u)}`] : []),
+    u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+    u => `https://corsproxy.io/?${encodeURIComponent(u)}`,
+    u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
+  ];
+
+  let text=null, lastErr='';
+  for (const mk of proxies) {
+    try {
+      const r = await fetch(mk(currentUrl), {
+        cache: 'no-store',
+        mode: 'cors',
+        credentials: 'omit'
+      });
+      if (!r.ok) { lastErr=`HTTP ${r.status}`; continue; }
+      const t = await r.text();
+      if (t && t.length>100 && !t.trim().startsWith('<')) { text=t; break; }
+      lastErr = 'Got HTML instead of CSV';
+    } catch(e) { lastErr=e.message; }
+  }
+
+  if (!text) {
+    document.getElementById('loadingDiv').style.display = 'none';
+    document.getElementById('errorDiv').style.display   = '';
+    document.getElementById('errorDiv').innerHTML =
+      `⚠️ <strong>Failed to fetch data.</strong> Last error: <em>${lastErr}</em><br><br>
+       <b>Your corporate network is blocking external proxy servers.</b><br>
+       Use a <b>Google Apps Script relay</b> — it runs on Google's servers so no firewall issues.<br><br>
+       <b>Step 1</b> — Go to <a href="https://script.google.com/home/projects/create" target="_blank" style="color:#2563eb">script.google.com → New Project</a><br>
+       <b>Step 2</b> — Replace all code with this:<br>
+       <pre style="background:#f1f5f9;padding:10px;border-radius:6px;font-size:0.78rem;text-align:left;margin:8px 0">function doGet(e) {
+  var res = UrlFetchApp.fetch(e.parameter.url);
+  return ContentService.createTextOutput(res.getContentText())
+    .setMimeType(ContentService.MimeType.TEXT);
+}</pre>
+       <b>Step 3</b> — Click <b>Deploy → New deployment → Web App</b><br>
+       &nbsp;&nbsp;&nbsp;&nbsp;• Execute as: <b>Me</b><br>
+       &nbsp;&nbsp;&nbsp;&nbsp;• Who has access: <b>Anyone</b><br>
+       &nbsp;&nbsp;&nbsp;&nbsp;• Click <b>Deploy</b> → Copy the Web App URL<br><br>
+       <b>Step 4</b> — Paste the URL here and click Save:<br>
+       <input id="gasRelayInput" type="text" placeholder="https://script.google.com/macros/s/…/exec"
+         style="width:400px;padding:6px 10px;border:1px solid #c8d3e8;border-radius:5px;font-size:0.82rem;margin:6px 4px">
+       <button onclick="saveGasRelay()"
+         style="padding:6px 14px;background:#2563eb;color:white;border:none;border-radius:5px;cursor:pointer;font-size:0.82rem;font-weight:600">
+         💾 Save &amp; Retry
+       </button>
+       <span id="gasStatus" style="font-size:0.8rem;margin-left:8px;color:#16a34a"></span>`;
+    setStatus('error','Error'); return;
+  }
+
+  const data = parseCSV(text);
+  if (!data.length) {
+    document.getElementById('loadingDiv').style.display = 'none';
+    document.getElementById('errorDiv').style.display   = '';
+    document.getElementById('errorDiv').innerHTML = '⚠️ Data loaded but no rows found. Check column indices.';
+    setStatus('error','Error'); return;
+  }
+
+  allData = data;
+  updateStats(data);
+  buildDropdown('status',  data);
+  buildDropdown('engineer', data);
+  applyFilters();
+
+  document.getElementById('loadingDiv').style.display = 'none';
+  document.getElementById('crTable').style.display    = '';
+  document.getElementById('lastUpdated').textContent  =
+    `Updated: ${new Date().toLocaleString('en-GB',{timeZone:'Asia/Bangkok'})} BKK`;
+  setStatus('live','Live');
+  scheduleRefresh();
+}
+
+// ── CSV parser ────────────────────────────────────────────────────────────────
+function parseCSV(text) {
+  const lines = text.replace(/\r/g,'').split('\n');
+  const records = [];
+  // Row 0 = header, Row 1 = "Example" row → start from row 2
+  for (let i = 2; i < lines.length; i++) {
+    const c = splitCSV(lines[i]);
+    if (!c || c.length < 15) continue;
+    const crNo = c[COL.cr_no].trim().replace(/^"|"$/g,'');
+    if (!crNo || crNo.toLowerCase()==='cr no.' || crNo.toLowerCase()==='example') continue;
+    // Skip rows where CR No. doesn't look like a real CR (e.g. stray text rows)
+    if (!/^[A-Z]\d+$/i.test(crNo)) continue;
+    records.push({
+      cr_no:         crNo,
+      cr_name:       c[COL.cr_name].trim().replace(/^"|"$/g,''),
+      mail_date:     fmtDate(c[COL.mail_date]),
+      feedback_date: fmtDate(c[COL.feedback_date]),
+      status:        c[COL.status].trim().replace(/^"|"$/g,''),
+      engineer:      c[COL.engineer].trim().replace(/^"|"$/g,'')
+    });
+  }
+  return records;
+}
+
+function splitCSV(line) {
+  // Proper RFC-4180 CSV parser — handles quoted fields with commas inside
+  const res=[]; let cur='', inQ=false;
+  for (let i=0; i<line.length; i++) {
+    const ch=line[i];
+    if (ch==='"') {
+      if (inQ && line[i+1]==='"') { cur+='"'; i++; }  // escaped quote ""
+      else inQ=!inQ;
+    } else if (ch===','&&!inQ) { res.push(cur.trim()); cur=''; }
+    else cur+=ch;
+  }
+  res.push(cur.trim());
+  return res;
+}
+
+function fmtDate(raw) {
+  if (!raw) return '';
+  raw = raw.trim().replace(/^"|"$/g,'');
+  if (!raw) return '';
+  // Sheet format: "28-Sep-26" or "6-Nov-25" → DD-Mon-YY
+  const dm = raw.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2})$/);
+  if (dm) {
+    const months = {jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',
+                    jul:'07',aug:'08',sep:'09',oct:'10',nov:'11',dec:'12'};
+    const mo = months[dm[2].toLowerCase()];
+    const yr = parseInt(dm[3]) + 2000;
+    if (mo) return `${yr}-${mo}-${String(dm[1]).padStart(2,'0')}`;
+  }
+  // gviz Date(Y,M,D) format
+  const gv = raw.match(/^Date\((\d+),(\d+),(\d+)\)/);
+  if (gv) return `${gv[1]}-${String(+gv[2]+1).padStart(2,'0')}-${String(gv[3]).padStart(2,'0')}`;
+  // ISO or other standard
+  const d = new Date(raw);
+  return isNaN(d) ? '' : d.toISOString().slice(0,10);
+}
+
+// ── Multi-select dropdowns ────────────────────────────────────────────────────
+function buildDropdown(type, data) {
+  const counts = {};
+  data.forEach(r => {
+    const v = type==='status' ? (r.status||'(blank)') : r.engineer;
+    if (v) counts[v] = (counts[v]||0)+1;
+  });
+  const container = document.getElementById(type+'Items');
+  container.innerHTML = '';
+  Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([name,cnt]) => {
+    const div = document.createElement('div');
+    div.className = 'ms-item';
+    div.dataset.val = name;
+    div.innerHTML = `<input type="checkbox" ${sel[type].has(name)?'checked':''}
+      onchange="toggleSel('${type}','${name.replace(/'/g,"\\'")}',this.checked)">
+      <span>${name}</span><span class="ms-count">${cnt}</span>`;
+    container.appendChild(div);
+  });
+  updateBtn(type);
+}
+
+function toggleDropdown(id) {
+  // Close all others first
+  document.querySelectorAll('.ms-dropdown').forEach(d => { if(d.id!==id) d.classList.remove('open'); });
+  document.getElementById(id).classList.toggle('open');
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', e => {
+  if (!e.target.closest('.ms-wrap')) {
+    document.querySelectorAll('.ms-dropdown').forEach(d => d.classList.remove('open'));
+  }
+});
+
+function filterDropdown(dropId, q) {
+  document.querySelectorAll(`#${dropId} .ms-item`).forEach(item => {
+    item.style.display = item.dataset.val.toLowerCase().includes(q.toLowerCase()) ? '' : 'none';
+  });
+}
+
+function toggleSel(type, val, checked) {
+  if (checked) sel[type].add(val); else sel[type].delete(val);
+  updateBtn(type); applyFilters();
+}
+
+function selectAll(type) {
+  document.querySelectorAll(`#${type}Items .ms-item input`).forEach(cb => {
+    cb.checked = true; sel[type].add(cb.closest('.ms-item').dataset.val);
+  });
+  updateBtn(type); applyFilters();
+}
+
+function clearSel(type) {
+  sel[type].clear();
+  document.querySelectorAll(`#${type}Items .ms-item input`).forEach(cb => cb.checked=false);
+  updateBtn(type); applyFilters();
+}
+
+function updateBtn(type) {
+  const btn = document.getElementById(type+'Btn');
+  const s = sel[type];
+  if (s.size===0) { btn.textContent='Select'; btn.classList.remove('has-selection'); }
+  else if (s.size===1) { btn.textContent=[...s][0]; btn.classList.add('has-selection'); }
+  else { btn.textContent=`${s.size} selected`; btn.classList.add('has-selection'); }
+}
+
+// ── Filters ───────────────────────────────────────────────────────────────────
+function applyFilters() {
+  const search   = document.getElementById('search').value.toLowerCase();
+  const dateFrom = document.getElementById('dateFrom').value;
+  const dateTo   = document.getElementById('dateTo').value;
+
+  filtered = allData.filter(r => {
+    if (search && !r.cr_no.toLowerCase().includes(search) && !r.engineer.toLowerCase().includes(search)) return false;
+    if (sel.status.size > 0) {
+      const sv = r.status || '(blank)';
+      if (!sel.status.has(sv)) return false;
+    }
+    if (sel.engineer.size > 0 && !sel.engineer.has(r.engineer)) return false;
+    // Date filter: if a date range is set, EXCLUDE rows with no mail_date too
+    if (dateFrom || dateTo) {
+      if (!r.mail_date) return false;                          // no date → exclude
+      if (dateFrom && r.mail_date < dateFrom) return false;
+      if (dateTo   && r.mail_date > dateTo)   return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a,b) => {
+    const av=a[sortCol]||'', bv=b[sortCol]||'';
+    return av<bv?-sortDir:av>bv?sortDir:0;
+  });
+  page=1; renderTable();
+}
+
+function statFilter(val) {
+  sel.status.clear();
+  if (val==='__blank__') sel.status.add('(blank)');
+  else sel.status.add(val);
+  document.querySelectorAll('#statusItems .ms-item input').forEach(cb => {
+    cb.checked = sel.status.has(cb.closest('.ms-item').dataset.val);
+  });
+  updateBtn('status');
+  applyFilters();
+}
+
+function clearStatFilter() {
+  clearSel('status');
+  applyFilters();
+}
+
+function filterEngineerBlankStatus() {
+  clearSel('status'); clearSel('engineer');
+  sel.status.add('(blank)');
+  document.querySelectorAll('#statusItems .ms-item input').forEach(cb => {
+    cb.checked = cb.closest('.ms-item').dataset.val === '(blank)';
+  });
+  updateBtn('status');
+  document.getElementById('search').value   = '';
+  document.getElementById('dateFrom').value = '';
+  document.getElementById('dateTo').value   = '';
+  filtered = allData.filter(r => r.engineer !== '' && r.status === '');
+  filtered.sort((a,b)=>{const av=a[sortCol]||'',bv=b[sortCol]||'';return av<bv?-sortDir:av>bv?sortDir:0;});
+  page=1; renderTable();
+}
+
+function setToday() {
+  // Clear ALL filters first, then set date to today only
+  clearSel('status'); clearSel('engineer');
+  document.getElementById('search').value   = '';
+  const today = todayBKK();
+  document.getElementById('dateFrom').value = today;
+  document.getElementById('dateTo').value   = today;
+  applyFilters();
+}
+
+function resetFilters() {
+  clearSel('status'); clearSel('engineer');
+  document.getElementById('search').value   = '';
+  document.getElementById('dateFrom').value = '';
+  document.getElementById('dateTo').value   = '';
+  applyFilters();
+}
+
+function sortBy(col) {
+  if (sortCol===col) sortDir=-sortDir; else { sortCol=col; sortDir=1; }
+  document.querySelectorAll('thead th span').forEach(s=>s.textContent='⇅');
+  document.getElementById('sort_'+col).textContent = sortDir===1?'↑':'↓';
+  applyFilters();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function badgeClass(s) {
+  if (!s) return 'badge-empty';
+  const l=s.toLowerCase();
+  if (l==='implemented') return 'badge-impl';
+  if (l==='reject')      return 'badge-reject';
+  if (l==='error')       return 'badge-error';
+  if (l==='ignore')      return 'badge-ignore';
+  return 'badge-other';
+}
+
+function renderTable() {
+  const tbody=document.getElementById('tableBody');
+  const noData=document.getElementById('noData');
+  const slice=filtered.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE);
+  if (!filtered.length) { tbody.innerHTML=''; noData.style.display=''; }
+  else {
+    noData.style.display='none';
+    tbody.innerHTML=slice.map(r=>`<tr>
+      <td><strong>${r.cr_no}</strong></td>
+      <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.cr_name}">${r.cr_name||'—'}</td>
+      <td>${r.mail_date||'—'}</td>
+      <td>${r.feedback_date||'—'}</td>
+      <td><span class="badge ${badgeClass(r.status)}">${r.status||'(blank)'}</span></td>
+      <td>${r.engineer||'—'}</td>
+    </tr>`).join('');
+  }
+  document.getElementById('statFiltered').textContent = filtered.length.toLocaleString();
+  renderPagination();
+}
+
+function renderPagination() {
+  const bar=document.getElementById('paginationBar');
+  const total=Math.ceil(filtered.length/PAGE_SIZE);
+  if (total<=1) { bar.innerHTML=`<span>${filtered.length} record(s)</span>`; return; }
+  let h=`<span>Page ${page}/${total} (${filtered.length} records)</span>`;
+  h+=`<button onclick="goPage(1)" ${page===1?'disabled':''}>«</button>`;
+  h+=`<button onclick="goPage(${page-1})" ${page===1?'disabled':''}>‹</button>`;
+  for(let i=Math.max(1,page-2);i<=Math.min(total,page+2);i++)
+    h+=`<button class="${i===page?'active':''}" onclick="goPage(${i})">${i}</button>`;
+  h+=`<button onclick="goPage(${page+1})" ${page===total?'disabled':''}>›</button>`;
+  h+=`<button onclick="goPage(${total})" ${page===total?'disabled':''}>»</button>`;
+  bar.innerHTML=h;
+}
+
+function goPage(p) { page=p; renderTable(); window.scrollTo(0,0); }
+
+// ── Stats ─────────────────────────────────────────────────────────────────────
+function updateStats(data) {
+  document.getElementById('statTotal').textContent  = data.length.toLocaleString();
+  document.getElementById('statImpl').textContent   = data.filter(r=>r.status==='Implemented').length.toLocaleString();
+  document.getElementById('statReject').textContent = data.filter(r=>r.status==='Reject').length.toLocaleString();
+  document.getElementById('statError').textContent  = data.filter(r=>r.status==='Error').length.toLocaleString();
+  document.getElementById('statBlank').textContent  = data.filter(r=>r.status==='').length.toLocaleString();
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+function exportCSV() {
+  const hdr=['CR No.','CR Name','Mail Received Date','Feedback Date','CR Status','Respective RNC Engineer'];
+  const rows=filtered.map(r=>[r.cr_no,r.cr_name,r.mail_date,r.feedback_date,r.status,r.engineer]
+    .map(v=>`"${(v||'').replace(/"/g,'""')}"`).join(','));
+  const blob=new Blob(['\uFEFF'+[hdr.join(','),...rows].join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='CR_Tracker_Export.csv'; a.click();
+}
+
+// ── Status dot ────────────────────────────────────────────────────────────────
+function setStatus(state,text) {
+  document.getElementById('statusDot').className='dot'+(state==='loading'?' loading':state==='error'?' error':'');
+  document.getElementById('statusText').textContent=text;
+}
+
+// ── Auto-refresh ──────────────────────────────────────────────────────────────
+function scheduleRefresh() {
+  clearInterval(countdownTimer);
+  document.getElementById('countdown').textContent='';
+  const secs=parseInt(document.getElementById('refreshInterval').value);
+  if (!secs) return;
+  countdownSec=secs;
+  countdownTimer=setInterval(()=>{
+    countdownSec--;
+    document.getElementById('countdown').textContent=`Next refresh in ${countdownSec}s`;
+    if (countdownSec<=0) { clearInterval(countdownTimer); fetchData(); }
+  },1000);
+}
+
+function saveGasRelay() {
+  const gasUrl = document.getElementById('gasRelayInput').value.trim();
+  if (!gasUrl) return;
+  localStorage.setItem('cr_gas_relay', gasUrl);
+  document.getElementById('gasStatus').textContent = '✅ Saved! Retrying…';
+  fetchData();
+}
+
+function applySheetUrl() {
+  const raw=document.getElementById('sheetUrl').value.trim();
+  if (!raw) return;
+  currentUrl=toFetchUrl(raw);
+  localStorage.setItem('cr_sheet_url',raw);
+  fetchData();
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+window.onload = () => {
+  // Start with empty date fields — user picks date manually or clicks 📅 Today
+  document.getElementById('dateFrom').value = '';
+  document.getElementById('dateTo').value   = '';
+  const saved = localStorage.getItem('cr_sheet_url') || DEFAULT_URL;
+  document.getElementById('sheetUrl').value = saved;
+  currentUrl = toFetchUrl(saved);
+  fetchData();
+};
+</script>
+</body>
+</html>
